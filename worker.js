@@ -3398,11 +3398,11 @@ export default {
                     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                     const nodes = [];
                     while (walker.nextNode()) nodes.push(walker.currentNode);
+                    const entries = Object.entries(pack).sort((a, b) => b[0].length - a[0].length);
+                    const translate = value => entries.reduce((result, [source, target]) =>
+                        result.includes(source) ? result.split(source).join(target) : result, value);
                     nodes.forEach(n => {
-                        const raw = n.nodeValue.trim();
-                        if (!raw) return;
-                        if (pack[raw]) n.nodeValue = n.nodeValue.replace(raw, pack[raw]);
-                        else if (old[raw]) n.nodeValue = n.nodeValue.replace(raw, old[raw]);
+                        if (n.nodeValue.trim()) n.nodeValue = translate(n.nodeValue);
                     });
                     document.documentElement.lang = "en";
                     document.documentElement.dir = "ltr";
@@ -3411,7 +3411,7 @@ export default {
                     document.querySelectorAll("*").forEach(element => {
                         for (const attribute of attributes) {
                             const value = element.getAttribute(attribute);
-                            if (value && pack[value]) element.setAttribute(attribute, pack[value]);
+                            if (value) element.setAttribute(attribute, translate(value));
                         }
                     });
                 }
