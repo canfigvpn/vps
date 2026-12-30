@@ -70,8 +70,14 @@ function parseTrojanRequest(buffer,pwd){
     return {hasError:false,addressType:at,port:port,hostname:addr,isUDP:isUDP,rawClientData:s5buf.slice(pi+4)};
 }
 
-const text=(c,s=200)=>new Response(c,{status:s,headers:{"content-type":"text/plain; charset=utf-8"}});
-const json=(c,s=200)=>new Response(JSON.stringify(c),{status:s,headers:{"content-type":"application/json; charset=utf-8"}});
+const SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+const text=(c,s=200)=>new Response(c,{status:s,headers:{...SECURITY_HEADERS,"content-type":"text/plain; charset=utf-8"}});
+const json=(c,s=200)=>new Response(JSON.stringify(c),{status:s,headers:{...SECURITY_HEADERS,"content-type":"application/json; charset=utf-8"}});
 const b64e=(s)=>{const e=new TextEncoder(),b=e.encode(s);return btoa(String.fromCharCode(...new Uint8Array(b)));};
 const randStr=()=>Math.random().toString(36).slice(2,8);
 const paths=["/static/js","/assets/img","/api/2024","/cdn/file","/upload/data","/media/v2","/lib/ext","/res/now","/stat/click","/track/log","/api/v1/data","/css/main","/js/app","/fonts/google","/images/hero","/videos/intro","/api/v2/user","/assets/css","/static/media","/build/js","/dist/css","/public/img","/content/data","/files/doc","/download/pkg","/api/v3/item","/resource/img"];
@@ -1680,7 +1686,7 @@ export default {
 	</div>
 </body>
 </html>`;
-                return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+                return new Response(html, { headers: { ...SECURITY_HEADERS, "content-type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
             }
 
             // ---------- ورود موفق؛ در حال نمایش پنل ----------
@@ -2373,7 +2379,60 @@ export default {
 		  .tab-btn {
 		    white-space: nowrap;
 		  }
-	</style>
+	
+        /* Accessibility and interaction polish */
+        :focus-visible {
+            outline: 3px solid #2563eb;
+            outline-offset: 3px;
+        }
+        button, input, select, textarea, a {
+            -webkit-tap-highlight-color: transparent;
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: .58;
+            transform: none !important;
+        }
+        input, select, textarea {
+            min-width: 0;
+            max-width: 100%;
+        }
+        .main-card, .collapse-section, .node-type-item {
+            overflow-wrap: anywhere;
+        }
+        .button-group button, .btn {
+            min-height: 42px;
+            transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+        }
+        .button-group button:active, .btn:active {
+            transform: translateY(1px) scale(.99);
+        }
+        @media (max-width: 640px) {
+            .wrap {
+                width: min(100% - 20px, 100%);
+            }
+            .main-card {
+                padding: 14px;
+            }
+            .button-group {
+                gap: 8px;
+            }
+            .button-group button {
+                flex: 1 1 100%;
+            }
+            input, select, textarea {
+                font-size: 16px;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                scroll-behavior: auto !important;
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+            }
+        }
+</style>
 </head>
 <body>
 	<div class="wrap">
@@ -3361,7 +3420,7 @@ export default {
 		</script>
 </body>
 </html>`;
-            const panelHeaders = { "content-type": "text/html; charset=utf-8" };
+            const panelHeaders = { ...SECURITY_HEADERS, "content-type": "text/html; charset=utf-8", "Cache-Control": "no-store" };
             if (cookieSetHeader) panelHeaders["set-cookie"] = cookieSetHeader;
             return new Response(html, { headers: panelHeaders });
         }
