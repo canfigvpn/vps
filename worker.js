@@ -3321,7 +3321,7 @@ export default {
                         "🟡 直连 + SOCKS5":"🟡 Direct + SOCKS5",
                         "🟣 直连 + ProxyIP":"🟣 Direct + ProxyIP",
                         "🟤 直连 + SOCKS5 + ProxyIP":"🟤 Direct + SOCKS5 + ProxyIP",
-                        "ECH 加密":"ECH encryption"
+                        "ECH 加密":"ECH encryption",
                         "进入节点界面":"Open dashboard",
                         "输入端口后点击添加":"Enter a port, then click Add",
                         "优先直连，失败后回退到SOCKS5代理":"Try direct first, then fall back to SOCKS5",
