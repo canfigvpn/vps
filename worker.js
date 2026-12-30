@@ -39,7 +39,7 @@ function trojanpwd(s) {
 
 function parseTrojanRequest(buffer,pwd){
     const p=trojanpwd(pwd);
-    if(buffer.byteLength<56) return {hasError:true,message:"invalid data"};
+    if(buffer.byteLength<64) return {hasError:true,message:"invalid data"};
     const b=new Uint8Array(buffer);
     if(b[56]!==0x0d||b[57]!==0x0a) return {hasError:true,message:"invalid header"};
     if(new TextDecoder().decode(buffer.slice(0,56))!==p) return {hasError:true,message:"invalid password"};
@@ -425,14 +425,31 @@ export default {
         };
 
         const XHTTP_PATH = "/xhttp/";
-        const buildVlessUri = (rawPathQuery, uuid, label, workerHost, preferredDomain, port, echParam = "") =>
-            `vless://${uuid}@${preferredDomain}:${port}?encryption=none&security=tls&sni=${workerHost}&type=ws${echParam}&host=${workerHost}&path=${encodeURIComponent(rawPathQuery)}&fp=chrome#${encodeURIComponent(label || preferredDomain)}`;
-        const buildTrojanUri = (rawPathQuery, uuid, label, workerHost, preferredDomain, port, echParam = "") =>
-            `trojan://${uuid}@${preferredDomain}:${port}?security=tls&sni=${workerHost}&type=ws${echParam}&host=${workerHost}&path=${encodeURIComponent(rawPathQuery)}#${encodeURIComponent(label || preferredDomain)}`;
-        const buildVlessXHttpUri = (uuid, label, workerHost, preferredDomain, port, echParam = "") =>
-            `vless://${uuid}@${preferredDomain}:${port}?encryption=none&security=tls&sni=${workerHost}&alpn=h2%2Chttp%2F1.1&alpn=h2%2Chttp%2F1.1&type=xhttp&mode=stream-one&path=${encodeURIComponent(XHTTP_PATH)}&host=${workerHost}${echParam}#${encodeURIComponent(label || preferredDomain)}`;
-        const buildTrojanXHttpUri = (uuid, label, workerHost, preferredDomain, port, echParam = "") =>
-            `trojan://${uuid}@${preferredDomain}:${port}?security=tls&sni=${workerHost}&type=xhttp&mode=stream-one&path=${encodeURIComponent(XHTTP_PATH)}&host=${workerHost}${echParam}#${encodeURIComponent(label || preferredDomain)}`;
+        const getTransportSecurity = (port) => Number(port) === 80 ? "none" : "tls";
+        const buildVlessUri = (rawPathQuery, uuid, label, workerHost, preferredDomain, port, echParam = "") => {
+            const security = getTransportSecurity(port);
+            const tlsParams = security === "tls" ? `&sni=${workerHost}&alpn=http%2F1.1&fp=chrome` : "";
+            const ech = security === "tls" ? echParam : "";
+            return `vless://${uuid}@${preferredDomain}:${port}?encryption=none&security=${security}&type=ws${tlsParams}${ech}&host=${workerHost}&path=${encodeURIComponent(rawPathQuery)}&max_early_data=2560&early_data_header_name=Sec-WebSocket-Protocol&packetEncoding=xudp#${encodeURIComponent(label || preferredDomain)}`;
+        };
+        const buildTrojanUri = (rawPathQuery, uuid, label, workerHost, preferredDomain, port, echParam = "") => {
+            const security = getTransportSecurity(port);
+            const tlsParams = security === "tls" ? `&sni=${workerHost}&alpn=http%2F1.1&fp=chrome` : "";
+            const ech = security === "tls" ? echParam : "";
+            return `trojan://${uuid}@${preferredDomain}:${port}?security=${security}&type=ws${tlsParams}${ech}&host=${workerHost}&path=${encodeURIComponent(rawPathQuery)}&max_early_data=2560&early_data_header_name=Sec-WebSocket-Protocol#${encodeURIComponent(label || preferredDomain)}`;
+        };
+        const buildVlessXHttpUri = (uuid, label, workerHost, preferredDomain, port, echParam = "") => {
+            const security = getTransportSecurity(port);
+            const tlsParams = security === "tls" ? `&sni=${workerHost}&alpn=h2&fp=chrome` : "";
+            const ech = security === "tls" ? echParam : "";
+            return `vless://${uuid}@${preferredDomain}:${port}?encryption=none&security=${security}${tlsParams}&type=xhttp&mode=stream-one&path=${encodeURIComponent(XHTTP_PATH)}&host=${workerHost}${ech}#${encodeURIComponent(label || preferredDomain)}`;
+        };
+        const buildTrojanXHttpUri = (uuid, label, workerHost, preferredDomain, port, echParam = "") => {
+            const security = getTransportSecurity(port);
+            const tlsParams = security === "tls" ? `&sni=${workerHost}&alpn=h2&fp=chrome` : "";
+            const ech = security === "tls" ? echParam : "";
+            return `trojan://${uuid}@${preferredDomain}:${port}?security=${security}${tlsParams}&type=xhttp&mode=stream-one&path=${encodeURIComponent(XHTTP_PATH)}&host=${workerHost}${ech}#${encodeURIComponent(label || preferredDomain)}`;
+        };
 
         const buildVariants = (s5, proxyIp, nodeTypes) => {
             const v = [];
@@ -578,7 +595,8 @@ export default {
 
                 if (data.byteLength >= 58) {
                     try {
-                        const trojan = parseTrojanRequest(data.buffer, userConfig.uuid);
+                        const trojanBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+                        const trojan = parseTrojanRequest(trojanBuffer, userConfig.uuid);
                         if (!trojan.hasError) {
                             return {
                                 protocol: "trojan",
@@ -1215,8 +1233,8 @@ export default {
             } catch {}
             // body.uuid 或 cookie session 任一有效即可
             const validUUID = bodyUUID || getSessionUUID(req);
-            if (!validUUID) return json({ error: "لطفاً ابتدا وارد شوید" }, 401);
-            if (validUUID !== userConfig.uuid) return json({ error: "UUIDخطا: دسترسی مجاز نیست" }, 403);
+            if (!validUUID) return json({ error: "Please sign in first." }, 401);
+            if (validUUID !== userConfig.uuid) return json({ error: "Invalid UUID. Access denied." }, 403);
             
             try {
                 const response = await fetch(apiUrl, {
@@ -1247,8 +1265,8 @@ export default {
             const userConfig = await getUserConfig(env);
             if (req.method === "GET") {
                 const inputUUID = getSessionUUID(req, url);
-                if (!inputUUID) return json({ error: "لطفاً ابتدا وارد شوید" }, 401);
-                if (inputUUID !== userConfig.uuid) return json({ error: "UUIDخطا: دسترسی مجاز نیست" }, 403);
+                if (!inputUUID) return json({ error: "Please sign in first." }, 401);
+                if (inputUUID !== userConfig.uuid) return json({ error: "Invalid UUID. Access denied." }, 403);
                 return json(userConfig);
             } else if (req.method === "POST") {
                 try {
@@ -1256,11 +1274,11 @@ export default {
                     if (!incoming.uuid || typeof incoming.uuid !== "string")
                         return json({ error: "UUIDنمی‌تواند خالی باشد" }, 400);
                     if (incoming.uuid !== userConfig.uuid)
-                        return json({ error: "UUIDخطا: دسترسی مجاز نیست" }, 403);
+                        return json({ error: "Invalid UUID. Access denied." }, 403);
                     if (typeof incoming.subLinkBase === "string" &&
                         incoming.subLinkBase.trim() &&
                         !normalizeSubLinkBase(incoming.subLinkBase))
-                        return json({ error: "آدرس سرویس تبدیل اشتراک باید با http:// یا https:// شروع شود و نباید پارامتر ? داشته باشد" }, 400);
+                        return json({ error: "The subscription converter URL must start with http:// or https:// and must not contain query parameters." }, 400);
                     let domains = Array.isArray(incoming.domains)
                         ? incoming.domains
                               .map((x) => {
@@ -1525,7 +1543,7 @@ export default {
                         },
                     });
                 } else {
-                    errorMsg = "UUIDخطا؛ بررسی کنید و دوباره وارد شوید";
+                    errorMsg = "Invalid UUID. Please check it and try again.";
                 }
             } else if (pwd) {
                 // GET 方式带 pwd 参数（兼容旧方式）
@@ -1533,7 +1551,7 @@ export default {
                     isLoggedIn = true;
                     cookieSetHeader = SESSION_COOKIE(pwd);
                 } else {
-                    errorMsg = "UUIDخطا؛ بررسی کنید و دوباره وارد شوید";
+                    errorMsg = "Invalid UUID. Please check it and try again.";
                 }
             } else {
                 const cookieUUID = getSessionUUID(req);
@@ -1543,7 +1561,7 @@ export default {
             if (!isLoggedIn) {
             const html = `
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1653,10 +1671,10 @@ export default {
 		<h1>ZQ-VTPanel</h1>
 		<form method="post" action="/">
 			<div class="form-group">
-				<label for="pwd">لطفاً UUID را وارد کنید</label>
-				<input type="password" id="pwd" name="pwd" required placeholder="لطفاً UUID معتبر وارد کنید" autocomplete="current-password">
+				<label for="pwd">Enter your UUID</label>
+				<input type="password" id="pwd" name="pwd" required placeholder="Enter a valid UUID" autocomplete="current-password">
 			</div>
-			<button type="submit">进入节点界面</button>
+			<button type="submit">Open dashboard</button>
 		</form>
 		${errorMsg ? `<div class="error">${errorMsg}</div>` : ''}
 	</div>
@@ -2371,7 +2389,7 @@ export default {
 					</path>
 				</svg>
 			</a>
-		<button type="button" id="languageToggle" class="lang-btn" title="فارسی / English">🌐 EN</button>
+		
 		</div>
 		<div class="main-card">
 			<div class="collapse-section">
@@ -2397,7 +2415,7 @@ export default {
 					<form id="configForm">
 						<div class="form-group">
 							<label for="uuid">UUID</label>
-							<input type="text" id="uuid" name="uuid" required placeholder="لطفاً UUID را وارد کنید">
+							<input type="text" id="uuid" name="uuid" required placeholder="Enter your UUID">
 						</div>
 						<div class="form-group">
 							<div class="label-with-link">
@@ -3304,10 +3322,19 @@ export default {
                         "🟣 直连 + ProxyIP":"🟣 Direct + ProxyIP",
                         "🟤 直连 + SOCKS5 + ProxyIP":"🟤 Direct + SOCKS5 + ProxyIP",
                         "ECH 加密":"ECH encryption"
+                        "进入节点界面":"Open dashboard",
+                        "输入端口后点击添加":"Enter a port, then click Add",
+                        "优先直连，失败后回退到SOCKS5代理":"Try direct first, then fall back to SOCKS5",
+                        "优先直连，失败后回退到ProxyIP中转":"Try direct first, then fall back to ProxyIP",
+                        "直连→SOCKS5→ProxyIP，多重回退":"Direct → SOCKS5 → ProxyIP fallback",
+                        "使用客户端扫描二维码快速添加":"Scan this QR code with your client to add the subscription",
+                        "登录成功后立刻把地址栏里的 ?pwd=... 清掉":"Remove the password query from the address bar after login",
+                        "其他路径都返回 404":"All other paths return 404",
+                        "回退检测时间(可选)":"Fallback detection timeout (optional)"
                     }
                 };
                 function zqApplyLanguage(lang) {
-                    const pack = ZQ_LANG[lang] || ZQ_LANG.fa;
+                    const pack = ZQ_LANG.en;
                     const old = lang === "fa" ? ZQ_LANG.en : ZQ_LANG.fa;
                     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                     const nodes = [];
@@ -3318,20 +3345,18 @@ export default {
                         if (pack[raw]) n.nodeValue = n.nodeValue.replace(raw, pack[raw]);
                         else if (old[raw]) n.nodeValue = n.nodeValue.replace(raw, old[raw]);
                     });
-                    document.documentElement.lang = lang;
-                    document.body.dir = lang === "fa" ? "rtl" : "ltr";
-                    const btn = document.getElementById("languageToggle");
-                    if (btn) btn.textContent = lang === "fa" ? "🌐 EN" : "🌐 FA";
-                    localStorage.setItem("zq-language", lang);
-                }
-                const zqLangButton = document.getElementById("languageToggle");
-                if (zqLangButton) {
-                    zqLangButton.addEventListener("click", () => {
-                        const cur = localStorage.getItem("zq-language") || "fa";
-                        zqApplyLanguage(cur === "fa" ? "en" : "fa");
+                    document.documentElement.lang = "en";
+                    document.documentElement.dir = "ltr";
+                    document.body.dir = "ltr";
+                    const attributes = ["placeholder", "title", "aria-label", "value"];
+                    document.querySelectorAll("*").forEach(element => {
+                        for (const attribute of attributes) {
+                            const value = element.getAttribute(attribute);
+                            if (value && pack[value]) element.setAttribute(attribute, pack[value]);
+                        }
                     });
-                    zqApplyLanguage(localStorage.getItem("zq-language") || "fa");
                 }
+                zqApplyLanguage("en");
 			})();
 		</script>
 </body>
