@@ -272,7 +272,7 @@ function singboxEchHotPatch(singboxText, { uuid, echSni }) {
     }
 }
 const SESSION_COOKIE_RE = /(?:^|;\s*)session=([^;]+)/;
-const SESSION_COOKIE = (uuid) => `session=${uuid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`;
+const SESSION_COOKIE = (uuid, secure = true) => `session=${uuid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secure ? "; Secure" : ""}`;
 
 // 从 cookie 或 URL query 里取 session UUID，都没有返回 null
 function getSessionUUID(req, url) {
@@ -1539,7 +1539,7 @@ export default {
                         status: 303,
                         headers: {
                             "Location": url.origin + url.pathname,
-                            "Set-Cookie": SESSION_COOKIE(pwd),
+                            "Set-Cookie": SESSION_COOKIE(pwd, url.protocol === "https:"),
                         },
                     });
                 } else {
@@ -1549,7 +1549,7 @@ export default {
                 // GET 方式带 pwd 参数（兼容旧方式）
                 if (pwd === userConfig.uuid) {
                     isLoggedIn = true;
-                    cookieSetHeader = SESSION_COOKIE(pwd);
+                    cookieSetHeader = SESSION_COOKIE(pwd, url.protocol === "https:");
                 } else {
                     errorMsg = "Invalid UUID. Please check it and try again.";
                 }
